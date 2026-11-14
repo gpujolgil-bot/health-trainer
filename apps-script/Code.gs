@@ -10,13 +10,13 @@
  *  4. Copia l'URL que acaba en /exec i posa-la a config.js (endpoint).
  *
  * Les dades es guarden en pestanyes separades:
- *  - Participants: codi + correu + nom (dades identificatives; no les comparteixis)
+ *  - Participants: codi, PIN xifrat i consentiment (participació anònima: sense nom ni correu)
  *  - Dades, Registres, Aliments, Questionari: només amb el codi del participant (per a l'anàlisi)
  *  - _raw: còpia completa de l'estat de l'app (per recuperar-lo en un altre dispositiu)
  */
 
 const SHEETS = {
-  P: ['Participants', ['codi', 'email', 'nom', 'pin_hash', 'alta', 'consentiment', 'text_consentiment', 'actualitzat']],
+  P: ['Participants', ['codi', 'pin_hash', 'alta', 'consentiment', 'text_consentiment', 'actualitzat']],
   D: ['Dades', ['codi', 'actualitzat', 'sexe', 'edat', 'alcada_cm', 'complexio', 'activitat', 'objectiu', 'pes_inicial', 'data_inicial', 'pes_actual', 'pes_objectiu', 'data_objectiu', 'cintura_cm', 'imc', 'greix_pct', 'rca', 'metabolisme_basal', 'despesa_total', 'kcal_objectiu', 'proteina_g', 'esport_h_setmana', 'esport_kcal_setmana', 'esports', 'estil_dieta', 'n_registres_pes', 'n_dies_amb_aliments',
     'franja_edat', 'imc_categoria', 'imc_z_oms', 'pes_saludable_min', 'pes_saludable_max', 'metode_greix', 'metode_metabolisme', 'deficit_demanat_kcal', 'deficit_aplicat_kcal', 'valoracio_deficit', 'valoracio_objectiu', 'ritme_pct_setmana', 'nivell_activitat_trec', 'factor_trec', 'despesa_trec', 'aigua_l', 'mesures', 'consentiment_tutor']],
   R: ['Registres', ['codi', 'data', 'pes', 'cintura', 'imc', 'greix_pct', 'rca', 'energia_1a5', 'gana_1a5', 'son_1a5', 'observacions']],
@@ -26,7 +26,7 @@ const SHEETS = {
   X: ['_raw', ['codi', 'actualitzat', 'parts'].concat(Array.from({ length: 20 }, (_, i) => 'json' + (i + 1)))],
 };
 const CHUNK = 45000;          // caràcters per cel·la (límit de Google: 50.000)
-const MAX_FAILS = 8;          // intents de PIN fallits per correu i hora
+const MAX_FAILS = 8;          // intents de PIN fallits per codi i hora
 
 function doGet() {
   return out({ ok: true, app: 'Health Trainer', msg: 'Servei actiu' });
@@ -37,13 +37,14 @@ function doPost(e) {
   try {
     lock.waitLock(20000);
     const req = JSON.parse(e.postData.contents);
-    const email = String(req.email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return out({ ok: false, error: 'email' });
+    // Participació anònima: cada participant s'identifica només amb el seu codi (HT-XXXXXX) i un PIN
+    const codi = String(req.id || '').trim().toUpperCase();
+    if (!/^HT-[A-Z0-9]{6}$/.test(codi)) return out({ ok: false, error: 'codi' });
     setup();
     switch (req.action) {
-      case 'sync': return out(sync(req, email));
-      case 'load': return out(load(req, email));
-      case 'delete': return out(remove(req, email));
+      case 'sync': return out(sync(req, codi));
+      case 'load': return out(load(req, codi));
+      case 'delete': return out(remove(req, codi));
       default: return out({ ok: false, error: 'action' });
     }
   } catch (err) {
@@ -54,22 +55,19 @@ function doPost(e) {
 }
 
 /* ---------- accions ---------- */
-function sync(req, email) {
+function sync(req, codi) {
   const sp = sheet('P');
-  let row = findRow(sp, 2, email); // columna 2 = email
+  let row = findRow(sp, 1, codi);
   const now = new Date();
   if (row) {
-    if (req.isNew) return { ok: false, error: 'exists' }; // registre nou amb un correu ja existent: cal recuperar el compte
-    const a = auth(row, req, email); if (a) return a;
+    if (req.isNew) return { ok: false, error: 'taken' }; // el codi generat ja existeix: l'app en genera un altre
+    const a = auth(row, req, codi); if (a) return a;
   } else {
-    if (!req.consentAt) return { ok: false, error: 'consent' };
-    const codi = uniqueCode(req.id);
-    sp.appendRow([codi, email, req.nom || '', req.pinHash, req.registeredAt || now, req.consentAt, req.consentText || '', now]);
+    if (!req.consentAt || !req.pinHash) return { ok: false, error: 'consent' };
+    sp.appendRow([codi, req.pinHash, req.registeredAt || now, req.consentAt, req.consentText || '', now]);
     row = sp.getLastRow();
   }
-  const codi = sp.getRange(row, 1).getValue();
-  sp.getRange(row, 3).setValue(req.nom || '');
-  sp.getRange(row, 8).setValue(now);
+  sp.getRange(row, 6).setValue(now);
   if (req.dades) upsert(sheet('D'), codi, [codi, now].concat(req.dades));
   if (req.questionari) upsert(sheet('Q'), codi, [codi, now].concat(req.questionari));
   if (req.valoracio) upsert(sheet('V'), codi, [codi, now].concat(req.valoracio));
@@ -83,11 +81,10 @@ function sync(req, email) {
   return { ok: true, id: codi, at: now.toISOString() };
 }
 
-function load(req, email) {
-  const sp = sheet('P'); const row = findRow(sp, 2, email);
+function load(req, codi) {
+  const sp = sheet('P'); const row = findRow(sp, 1, codi);
   if (!row) return { ok: false, error: 'notfound' };
-  const a = auth(row, req, email); if (a) return a;
-  const codi = sp.getRange(row, 1).getValue();
+  const a = auth(row, req, codi); if (a) return a;
   const sx = sheet('X'); const r = findRow(sx, 1, codi);
   if (!r) return { ok: true, id: codi, state: null };
   const n = sx.getRange(r, 3).getValue();
@@ -95,11 +92,10 @@ function load(req, email) {
   return { ok: true, id: codi, state: parts.join('') };
 }
 
-function remove(req, email) {
-  const sp = sheet('P'); const row = findRow(sp, 2, email);
+function remove(req, codi) {
+  const sp = sheet('P'); const row = findRow(sp, 1, codi);
   if (!row) return { ok: true };
-  const a = auth(row, req, email); if (a) return a;
-  const codi = sp.getRange(row, 1).getValue();
+  const a = auth(row, req, codi); if (a) return a;
   ['D', 'Q', 'V', 'X'].forEach(k => { const sh = sheet(k); const r = findRow(sh, 1, codi); if (r) sh.deleteRow(r); });
   ['R', 'A'].forEach(k => replaceBlock(sheet(k), codi, []));
   sp.deleteRow(row);
@@ -107,11 +103,11 @@ function remove(req, email) {
 }
 
 /* ---------- utilitats ---------- */
-function auth(row, req, email) {
-  const cache = CacheService.getScriptCache(); const key = 'f:' + email;
+function auth(row, req, codi) {
+  const cache = CacheService.getScriptCache(); const key = 'f:' + codi;
   const fails = Number(cache.get(key) || 0);
   if (fails >= MAX_FAILS) return { ok: false, error: 'locked' };
-  const stored = sheet('P').getRange(row, 4).getValue();
+  const stored = sheet('P').getRange(row, 2).getValue();
   if (stored !== req.pinHash) { cache.put(key, String(fails + 1), 3600); return { ok: false, error: 'pin' }; }
   return null;
 }
@@ -149,11 +145,5 @@ function replaceBlock(sh, codi, rows) {
     if (count) sh.deleteRows(first + 2, count);
   }
   if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
-}
-function uniqueCode(wanted) {
-  const sp = sheet('P');
-  let c = /^HT-[A-Z0-9]{6}$/.test(wanted || '') ? wanted : null;
-  while (!c || findRow(sp, 1, c)) c = 'HT-' + Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
-  return c;
 }
 function out(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }

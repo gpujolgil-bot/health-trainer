@@ -313,6 +313,8 @@ input[type=range]{width:100%;margin-top:22px;accent-color:var(--brand);height:28
 .wz-step label.small,.modal label.small{display:block}
 .consent{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;font-size:14px;line-height:1.5;color:var(--ink-2);cursor:pointer}
 .consent input{width:22px;height:22px;margin-top:1px;accent-color:var(--brand);flex-shrink:0}
+.code-card{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1.5px solid var(--brand);border-radius:14px;padding:14px 16px}
+.code-big{font-size:26px;font-weight:700;letter-spacing:.06em;color:var(--brand);margin-top:2px}
 
 /* ===== Modal / bottom sheet ===== */
 .ov{position:fixed;inset:0;z-index:60;background:rgba(28,25,23,.42);display:grid;place-items:center;padding:16px;animation:fade 180ms ease-out}
@@ -1041,7 +1043,7 @@ function profileHTML() {
    WIZARD — una pregunta per pantalla
    ========================================================= */
 const WZ = { open: false, draft: null, id: null, dir: 1, editMode: false, filter: '' };
-const DEFAULTS = { email: '', pin: '', consent: false, nom: '', sexe: '', edat: '', alcada: 170, pes: 70, cintura: '', mesures: '', tutor: false, complexio: '', activitat: '', fa_esport: null, esports: [], objectiu: '', pes_objectiu: '', data_objectiu: '' };
+const DEFAULTS = { code: '', pin: '', consent: false, nom: '', sexe: '', edat: '', alcada: 170, pes: 70, cintura: '', mesures: '', tutor: false, complexio: '', activitat: '', fa_esport: null, esports: [], objectiu: '', pes_objectiu: '', data_objectiu: '' };
 
 function wzSteps(d) {
   const e = d.edat === '' || d.edat == null ? null : +d.edat;
@@ -1073,14 +1075,15 @@ const inRange = (v, a, b) => v !== '' && v != null && !isNaN(+v) && +v >= a && +
 
 const STEP = {
   compte: {
-    q: () => 'Participa a l\'estudi', sub: () => `Necessitem el teu correu i un PIN de 4 xifres per guardar les teves dades al centre i poder-les recuperar des d'un altre dispositiu.`,
-    html: d => `<label class="small muted">Correu electrònic</label><input id="wzin" class="txt" type="email" data-f="email" value="${esc(d.email || '')}" autocomplete="email" placeholder="nom@exemple.cat" style="margin:6px 0 16px">
-      <label class="small muted">Tria un PIN de 4 xifres (apunta'l: el necessitaràs per recuperar les dades)</label><input id="wzpin" class="txt" type="password" inputmode="numeric" maxlength="4" value="${esc(d.pin || '')}" placeholder="••••" style="margin:6px 0 16px;letter-spacing:.4em;max-width:200px">
+    q: () => 'Participa a l\'estudi', sub: () => `És anònim: no et demanem ni el correu ni el nom. Les teves dades s'identifiquen només amb aquest codi.`,
+    html: d => `<div class="code-card"><div><div class="small muted">El teu codi de participant</div><div class="num code-big">${esc(d.code)}</div></div><button class="btn sm ghost" data-act="copy-code" data-code="${esc(d.code)}">${ic('copy', 16)} Copiar</button></div>
+      <p class="small muted" style="margin:8px 0 18px">Apunta'l o fes-ne una captura. Amb el codi i el PIN podràs recuperar les dades en un altre mòbil o retirar-te de l'estudi.</p>
+      <label class="small muted">Tria un PIN de 4 xifres</label><input id="wzpin" class="txt" type="password" inputmode="numeric" maxlength="4" value="${esc(d.pin || '')}" placeholder="••••" style="margin:6px 0 16px;letter-spacing:.4em;max-width:200px">
       <label class="consent"><input type="checkbox" id="wzcons" ${d.consent ? 'checked' : ''}><span>${esc(consentText())}</span></label>
       <p class="small" style="margin-top:14px"><button class="link" data-act="study-login">Ja hi participo: recuperar les meves dades</button></p>`,
-    ok: d => isEmail(d.email) && /^\d{4}$/.test(String(d.pin || '')) && !!d.consent,
+    ok: d => /^HT-[A-Z0-9]{6}$/.test(d.code || '') && /^\d{4}$/.test(String(d.pin || '')) && !!d.consent,
   },
-  nom: { q: d => 'Com et dius?', sub: () => 'Només el nom, per saludar-te.', html: d => `<input id="wzin" class="txt" data-f="nom" maxlength="40" placeholder="El teu nom" value="${esc(d.nom)}" autocomplete="given-name">`, ok: d => d.nom.trim().length > 0 },
+  nom: { q: d => 'Com et dius?', sub: () => CFG.estudi ? 'Només per saludar-te. Es queda al teu mòbil: no s\'envia a l\'estudi.' : 'Només el nom, per saludar-te.', html: d => `<input id="wzin" class="txt" data-f="nom" maxlength="40" placeholder="El teu nom" value="${esc(d.nom)}" autocomplete="given-name">`, ok: d => d.nom.trim().length > 0 },
   sexe: { q: d => `Encantat, ${esc(d.nom.trim() || '')}! Quin és el teu sexe?`, sub: () => 'El necessitem per a les fórmules de metabolisme i % de greix.', html: d => `<div class="opts c2 keep">${Object.entries({ home: { label: 'Home' }, dona: { label: 'Dona' } }).map(([k, o], i) => opt('sexe', k, o, i, d.sexe)).join('')}</div>`, ok: d => !!d.sexe, auto: true },
   edat: { q: () => 'Quants anys tens?', sub: () => '', html: () => bignum('edat', 'anys', 1, 6, 99),
     fb: d => {
@@ -1207,6 +1210,7 @@ function sportStep(sid) {
 function openWizard(stepId, edit) {
   WZ.open = true; WZ.editMode = !!edit; WZ.filter = '';
   WZ.draft = Object.assign(clone(DEFAULTS), clone(S().profile || {}));
+  if (CFG.estudi && !S().participant) WZ.draft.code = genCode();
   if (S().profile) WZ.draft.pes = currentWeight();
   WZ.id = stepId || wzSteps(WZ.draft)[0].id; WZ.dir = 1;
   renderWizard();
@@ -1289,9 +1293,10 @@ function wzGo(delta) {
 }
 async function finishWizard() {
   const d = WZ.draft; const old = S().profile;
-  if (CFG.estudi && !S().participant && isEmail(d.email)) {
+  if (CFG.estudi && !S().participant && d.code && d.pin) {
     const now = new Date().toISOString();
-    S().participant = { id: genCode(), email: d.email.trim().toLowerCase(), pinHash: await pinHash(d.email, d.pin), registeredAt: now, consentAt: now, consentText: consentText(), synced: false };
+    S().participant = { id: d.code, pinHash: await pinHash(d.code, d.pin), registeredAt: now, consentAt: now, consentText: consentText(), synced: false };
+    Sync.pin = d.pin; // només en memòria, per si el codi ja existeix i se n'ha de generar un altre
   }
   if (S().participant && +d.edat < 14) S().participant.tutorConsent = !!d.tutor;
   const p = {
@@ -2155,20 +2160,20 @@ document.addEventListener('keydown', e => {
    (Google Sheets via Apps Script; configuració a config.js)
    ========================================================= */
 const CFG = Object.assign({ endpoint: '', estudi: false, projecte: 'Health Trainer', centre: 'el centre', responsable: '', contacte: '', conservacio: 'fins al final de l\'estudi' }, window.HT_CONFIG || {});
-const consentText = () => `Accepto participar en l'estudi ${CFG.projecte} (${CFG.centre}). Responsables: ${CFG.responsable}. Les dades que introdueixi (correu, edat, sexe, mesures corporals, activitat física, alimentació i respostes dels qüestionaris, incloses dades relacionades amb la salut) només s'utilitzaran per a aquest estudi, s'analitzaran de manera codificada, sense el meu nom ni el meu correu, i es conservaran ${CFG.conservacio}. Puc consultar, corregir o esborrar les meves dades en qualsevol moment des de l'app o escrivint a ${CFG.contacte}.`;
-async function pinHash(email, pin) {
-  const txt = `ht:${String(email).trim().toLowerCase()}:${pin}`;
+const consentText = () => `Accepto participar en l'estudi ${CFG.projecte} (${CFG.centre}). Responsables: ${CFG.responsable}. Les dades que introdueixi (edat, sexe, mesures corporals, activitat física, alimentació i respostes dels qüestionaris, incloses dades relacionades amb la salut) són anònimes: s'identifiquen només amb un codi de participant, sense nom ni correu. Només s'utilitzaran per a aquest estudi i es conservaran ${CFG.conservacio}. Puc consultar, corregir o esborrar les meves dades en qualsevol moment des de l'app (amb el meu codi i el PIN)${CFG.contacte && !/^\[/.test(CFG.contacte) ? ` o escrivint a ${CFG.contacte} amb el meu codi` : ''}.`;
+async function pinHash(code, pin) {
+  const txt = `ht:${String(code).trim().toUpperCase()}:${pin}`;
   try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
   catch (e) { let h = 0; for (const c of txt) h = (h * 31 + c.charCodeAt(0)) | 0; return 'x' + (h >>> 0).toString(16); }
 }
 const genCode = () => 'HT-' + Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + s.length; };
 const rr = (v, d = 1) => v == null || v === '' || isNaN(v) ? '' : Math.round(v * 10 ** d) / 10 ** d;
-const isEmail = s => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(s || '').trim());
+const normCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); const b = c.startsWith('HT') && c.length === 8 ? c.slice(2) : c; return 'HT-' + b; };
 
 function studyPayload(isNew) {
   const st = S(), part = st.participant, p = st.profile, m = p ? metrics() : null;
-  const body = { action: 'sync', isNew: !!isNew, id: part.id, email: part.email, pinHash: part.pinHash, nom: p?.nom || '', registeredAt: part.registeredAt, consentAt: part.consentAt, consentText: part.consentText };
+  const body = { action: 'sync', isNew: !!isNew, id: part.id, pinHash: part.pinHash, registeredAt: part.registeredAt, consentAt: part.consentAt, consentText: part.consentText };
   if (p && m && m.imc) {
     const sp = (m.esports || []).map(e => `${SPORT[e.sport]?.label} ${e.dies}x${e.minuts}min ${e.intensitat}`).join('; ');
     body.dades = [p.sexe, p.edat, p.alcada, p.complexio, p.activitat, p.objectiu, p.pes_inicial ?? '', p.data_inicial ?? '', rr(currentWeight()), p.pes_objectiu ?? '', p.data_objectiu ?? '', currentWaist() ?? '',
@@ -2186,7 +2191,8 @@ function studyPayload(isNew) {
   }
   if (st.valoracio) { const v = st.valoracio; body.valoracio = [v.date || '', ...v.sus, v.score ?? '', ...VAL_EXTRA.map(([k]) => v.extra[k] ?? ''), v.obs || '']; }
   if (st.dietQuiz) { const q = st.dietQuiz; let rec = ''; try { rec = recommendDiets(q).ranked[0] || ''; } catch (e) {} body.questionari = [q.goal || '', q.meat || '', (q.cond || []).join(', '), q.rhythm || '', rec, (st.prefs || {}).dieta || '']; }
-  body.state = JSON.stringify(st);
+  // còpia per recuperar el compte, sense el nom (participació anònima)
+  const cp = clone(st); if (cp.profile) cp.profile.nom = ''; body.state = JSON.stringify(cp);
   return body;
 }
 const Sync = {
@@ -2204,7 +2210,7 @@ const Sync = {
     try {
       const body = studyPayload(!part.synced); const j = await this.post(body);
       if (j.ok) { if (j.id) part.id = j.id; part.synced = true; part.lastSync = j.at || new Date().toISOString(); part.foodSig = body._foodSig; this.status = 'ok'; Store.saveLocal(); }
-      else if (j.error === 'exists') { this.status = 'exists'; openStudyLogin(part.email, 'Aquest correu ja està registrat a l\'estudi. Entra amb el teu PIN per recuperar les teves dades.'); }
+      else if (j.error === 'taken' && this.pin) { part.id = genCode(); part.pinHash = await pinHash(part.id, this.pin); Store.saveLocal(); this.again = true; toast(`Codi actualitzat: el teu codi és ${part.id}`); }
       else if (j.error === 'pin' || j.error === 'locked') this.status = 'auth';
       else this.status = 'error';
     } catch (e) { this.status = 'error'; }
@@ -2217,15 +2223,15 @@ function syncLabel() {
   const part = S().participant;
   if (CFG.estudi && part) {
     if (!CFG.endpoint) return ['', 'Mode demostració · dades en aquest navegador'];
-    return { ok: ['cloud', 'Dades enviades al centre'], pending: ['', 'Enviant dades…'], error: ['', 'Sense connexió · es reintentarà'], auth: ['', 'PIN incorrecte: torna a entrar'], exists: ['', 'Cal recuperar el compte'], off: ['', 'Pendent d\'enviar'] }[Sync.status] || ['', 'Pendent d\'enviar'];
+    return { ok: ['cloud', 'Dades enviades al centre'], pending: ['', 'Enviant dades…'], error: ['', 'Sense connexió · es reintentarà'], auth: ['', 'PIN incorrecte: torna a entrar'], off: ['', 'Pendent d\'enviar'] }[Sync.status] || ['', 'Pendent d\'enviar'];
   }
   return Store.mode === 'cloud' ? ['cloud', 'Desat al teu compte'] : ['', 'Desat en aquest navegador'];
 }
 
-/* --- recuperar dades (email + PIN) --- */
-const SL = { email: '', pin: '', msg: '', err: '', busy: false };
-function openStudyLogin(email = '', msg = '') {
-  Object.assign(SL, { email, pin: '', msg, err: '', busy: false });
+/* --- recuperar dades (codi + PIN) --- */
+const SL = { code: '', pin: '', msg: '', err: '', busy: false };
+function openStudyLogin(code = '', msg = '') {
+  Object.assign(SL, { code, pin: '', msg, err: '', busy: false });
   let ov = $('#sl-ov');
   if (!ov) { ov = document.createElement('div'); ov.id = 'sl-ov'; ov.className = 'ov'; document.body.appendChild(ov); ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); }); }
   renderStudyLogin();
@@ -2234,25 +2240,25 @@ function renderStudyLogin() {
   const ov = $('#sl-ov'); if (!ov) return;
   ov.innerHTML = `<div class="modal" style="max-width:460px"><div class="mh"><div style="flex:1"></div><button class="wz-close" data-act="sl-close" aria-label="Tancar">${ic('x', 20)}</button></div>
     <div class="mb"><h2 class="wz-q" style="font-size:24px">Recuperar les meves dades</h2>
-      ${SL.msg ? `<div class="callout mint" style="margin:6px 0 14px">${esc(SL.msg)}</div>` : '<p class="wz-sub" style="margin-bottom:14px">Entra amb el correu i el PIN que vas fer servir en registrar-te.</p>'}
+      ${SL.msg ? `<div class="callout mint" style="margin:6px 0 14px">${esc(SL.msg)}</div>` : '<p class="wz-sub" style="margin-bottom:14px">Entra amb el teu codi de participant i el PIN que vas triar.</p>'}
       ${!CFG.endpoint ? '<div class="callout amber" style="margin-bottom:12px">Aquesta versió és una demostració i no està connectada a cap centre.</div>' : ''}
-      <label class="small muted">Correu electrònic</label><input id="slemail" class="txt" type="email" autocomplete="email" value="${esc(SL.email)}" style="margin:6px 0 14px">
+      <label class="small muted">Codi de participant</label><input id="slcode" class="txt num" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="HT-XXXXXX" value="${esc(SL.code)}" style="margin:6px 0 14px;max-width:240px;letter-spacing:.06em">
       <label class="small muted">PIN de 4 xifres</label><input id="slpin" class="txt" type="password" inputmode="numeric" maxlength="4" value="" placeholder="••••" style="margin:6px 0 6px;letter-spacing:.4em;max-width:200px">
       ${SL.err ? `<div class="feedback fb-red" style="margin-top:12px">${esc(SL.err)}</div>` : ''}</div>
     <div class="mf"><span></span><button class="btn" id="slgo" data-act="sl-go" ${SL.busy || !CFG.endpoint ? 'disabled' : ''}>${SL.busy ? 'Entrant…' : 'Entrar'}</button></div></div>`;
-  const f = SL.email ? $('#slpin') : $('#slemail'); if (f) f.focus();
+  const f = SL.code ? $('#slpin') : $('#slcode'); if (f) f.focus();
 }
 async function doStudyLogin() {
-  SL.email = $('#slemail').value.trim().toLowerCase(); SL.pin = $('#slpin').value.trim();
-  if (!isEmail(SL.email) || !/^\d{4}$/.test(SL.pin)) { SL.err = 'Revisa el correu i el PIN (4 xifres).'; renderStudyLogin(); return; }
+  SL.code = normCode($('#slcode').value); SL.pin = $('#slpin').value.trim();
+  if (!/^HT-[A-Z0-9]{6}$/.test(SL.code) || !/^\d{4}$/.test(SL.pin)) { SL.err = 'Revisa el codi (HT i 6 caràcters) i el PIN (4 xifres).'; renderStudyLogin(); return; }
   SL.busy = true; SL.err = ''; renderStudyLogin();
   try {
-    const ph = await pinHash(SL.email, SL.pin);
-    const j = await Sync.post({ action: 'load', email: SL.email, pinHash: ph });
-    if (!j.ok) { SL.busy = false; SL.err = { pin: 'PIN incorrecte.', locked: 'Massa intents fallits. Torna-ho a provar d\'aquí a una hora.', notfound: 'Aquest correu no està registrat a l\'estudi.' }[j.error] || 'No s\'ha pogut connectar amb el centre.'; renderStudyLogin(); return; }
+    const ph = await pinHash(SL.code, SL.pin);
+    const j = await Sync.post({ action: 'load', id: SL.code, pinHash: ph });
+    if (!j.ok) { SL.busy = false; SL.err = { pin: 'PIN incorrecte.', locked: 'Massa intents fallits. Torna-ho a provar d\'aquí a una hora.', notfound: 'No hi ha cap participant amb aquest codi.' }[j.error] || 'No s\'ha pogut connectar amb el centre.'; renderStudyLogin(); return; }
     let st = null; try { st = j.state ? JSON.parse(j.state) : null; } catch (e) {}
     Store.state = ensureState(st && st.v === 2 ? st : EMPTY_STATE());
-    S().participant = Object.assign({}, S().participant || {}, { id: j.id, email: SL.email, pinHash: ph, synced: true });
+    S().participant = Object.assign({}, S().participant || {}, { id: j.id, pinHash: ph, synced: true });
     if (!S().participant.consentAt) S().participant.consentAt = new Date().toISOString();
     Store.saveLocal(); Sync.status = 'ok'; $('#sl-ov')?.remove(); if (WZ.open) closeWizard();
     location.hash = '#inici'; render(); toast('Dades recuperades');
@@ -2264,7 +2270,7 @@ function studyPanelHTML() {
   if (!part) return `<div class="panel" style="margin-top:16px"><h3 style="font-size:18px;margin-bottom:6px">Participació a l'estudi</h3><p class="small muted" style="margin:0 0 12px">Aquest dispositiu no està vinculat a cap participant.</p><button class="btn sm" data-act="study-login">Recuperar les meves dades</button></div>`;
   const [cls, lab] = syncLabel();
   return `<div class="panel" style="margin-top:16px"><h3 style="font-size:18px;margin-bottom:10px">Participació a l'estudi</h3>
-    ${[['Codi de participant', `<span class="num">${esc(part.id)}</span>`], ['Correu', esc(part.email)], ['Consentiment', part.consentAt ? fmtDate(part.consentAt.slice(0, 10)) : '—'], ['Estat', `<span class="sync ${cls}" style="margin:0;display:inline-flex"><i></i>${lab}</span>`], ...(part.lastSync ? [['Últim enviament', new Date(part.lastSync).toLocaleString('ca-ES', { dateStyle: 'short', timeStyle: 'short' })]] : [])]
+    ${[['Codi de participant', `<span class="num">${esc(part.id)}</span> <button class="link" data-act="copy-code" data-code="${esc(part.id)}">Copiar</button>`], ['Consentiment', part.consentAt ? fmtDate(part.consentAt.slice(0, 10)) : '—'], ['Estat', `<span class="sync ${cls}" style="margin:0;display:inline-flex"><i></i>${lab}</span>`], ...(part.lastSync ? [['Últim enviament', new Date(part.lastSync).toLocaleString('ca-ES', { dateStyle: 'short', timeStyle: 'short' })]] : [])]
       .map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line-2);font-size:14px"><span class="muted">${k}</span><b style="font-weight:600;text-align:right">${v}</b></div>`).join('')}
     <details style="margin-top:10px"><summary class="link" style="cursor:pointer">Veure el text del consentiment</summary><p class="small muted" style="line-height:1.5">${esc(part.consentText || consentText())}</p></details>
     <div class="confirm" style="margin-top:14px">${ui.confirmWithdraw
@@ -2274,7 +2280,8 @@ function studyPanelHTML() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   switch (b.dataset.act) {
-    case 'study-login': openStudyLogin(WZ.draft?.email || ''); break;
+    case 'study-login': openStudyLogin(); break;
+    case 'copy-code': { const c = b.dataset.code; try { await navigator.clipboard.writeText(c); toast('Codi copiat'); } catch (e) { toast(`El teu codi: ${c}`); } break; }
     case 'sl-close': $('#sl-ov')?.remove(); break;
     case 'sl-go': doStudyLogin(); break;
     case 'study-sync': Sync.schedule(0); renderSync(); render(); break;
@@ -2289,7 +2296,7 @@ document.addEventListener('click', async e => {
     case 'study-withdraw': {
       const part = S().participant;
       if (CFG.endpoint && part) {
-        try { const j = await Sync.post({ action: 'delete', email: part.email, pinHash: part.pinHash }); if (!j.ok) { toast('No s\'han pogut esborrar les dades del centre. Torna-ho a provar.'); break; } }
+        try { const j = await Sync.post({ action: 'delete', id: part.id, pinHash: part.pinHash }); if (!j.ok) { toast('No s\'han pogut esborrar les dades del centre. Torna-ho a provar.'); break; } }
         catch (x) { toast('Sense connexió: no s\'han pogut esborrar les dades del centre.'); break; }
       }
       ui.confirmWithdraw = false; Store.state = EMPTY_STATE(); Store.saveLocal(); location.hash = '#inici'; render(); toast('T\'has retirat de l\'estudi i les teves dades s\'han esborrat');

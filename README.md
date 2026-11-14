@@ -5,7 +5,7 @@ Funciona com a pàgina estàtica a **GitHub Pages**, i les dades dels participan
 
 ## Què fa
 
-- **Qüestionari pas a pas**: registre a l'estudi (correu, PIN i consentiment), dades corporals, activitat, esports (dies, durada i intensitat) i objectiu. Mentre es respon, es van calculant els resultats.
+- **Qüestionari pas a pas**: registre anònim a l'estudi (codi de participant, PIN i consentiment), dades corporals, activitat, esports (dies, durada i intensitat) i objectiu. Mentre es respon, es van calculant els resultats.
 - **Tauler**: IMC, IMC adaptat, % de greix (Deurenberg + correcció per cintura), metabolisme basal (Mifflin-St Jeor), despesa total, calories objectiu, proteïnes i hidratació.
 - **Seguiment**: registre setmanal en 3 passos (pes, cintura i sensacions), gràfic de tendència davant del camí objectiu, ritme de les últimes 4 setmanes i previsió d'arribada.
 - **Alimentació**:
@@ -40,14 +40,14 @@ Funciona com a pàgina estàtica a **GitHub Pages**, i les dades dels participan
 2. Ves a **Extensions → Apps Script**, esborra el que hi hagi i enganxa-hi el contingut de `apps-script/Code.gs`. Desa.
 3. Ves a **Implementa → Nova implementació** i tria el tipus **Aplicació web**:
    - Executa com a: **Jo**
-   - Qui hi té accés: **Qualsevol persona** (l'app no fa servir comptes de Google; cada participant s'identifica amb correu + PIN).
+   - Qui hi té accés: **Qualsevol persona** (l'app no fa servir comptes de Google; cada participant s'identifica amb el seu codi + PIN).
 4. Autoritza els permisos i copia l'**URL de l'aplicació web** (acaba en `/exec`).
 
 Les pestanyes es creen soles amb la primera dada que arribi:
 
 | Pestanya | Contingut |
 |---|---|
-| `Participants` | Codi, correu, nom, consentiment. **Dades identificatives: no les comparteixis.** |
+| `Participants` | Codi, PIN xifrat i consentiment. No hi ha ni nom ni correu. |
 | `Dades` | Una fila per participant amb el perfil i els resultats calculats |
 | `Registres` | Registres de pes i cintura, i sensacions (energia, gana, son) |
 | `Aliments` | Tot el diari d'àpats amb grams, kcal i macronutrients |
@@ -70,12 +70,14 @@ Al repositori, ves a **Settings → Pages → Build and deployment → Deploy fr
 
 ## Protecció de dades: el que cal tenir clar abans de començar
 
-Es recullen correus i dades de salut (pes, % de greix, alimentació, condicions declarades) d'alumnes, i molts són menors.
+La participació és anònima: no es recullen ni noms ni correus, només un codi aleatori (HT-XXXXXX) que tria l'app. El nom que s'escriu al qüestionari només serveix per saludar i es queda al mòbil. Tot i així es recullen dades de salut (pes, % de greix, alimentació) i hi pot haver menors.
+
+**Si el Full ja tenia participants d'una versió anterior (amb correu), esborra totes aquestes files de prova abans de començar l'estudi**: la pestanya *Participants* ha canviat de columnes.
 
 - **No guardis mai dades dels participants al repositori de GitHub**: el repositori de Pages és públic. Les dades han d'anar només al Full de càlcul del compte de l'institut.
 - Demana el vistiplau de la **direcció del centre** i consulta el **Delegat de Protecció de Dades del Departament d'Educació** abans de recollir dades.
 - A Espanya, a partir de 14 anys l'alumne pot donar el consentiment (LOPDGDD, art. 7). Per a menors de 14 cal el de la família.
-- Cada participant pot consultar, corregir o **esborrar** les seves dades des de l'app (Perfil → Retirar-me de l'estudi). Això també les esborra del Full de càlcul.
+- Cada participant pot consultar, corregir o **esborrar** les seves dades des de l'app (Perfil → Retirar-me de l'estudi), i recuperar-les en un altre mòbil amb el codi i el PIN. Si perd el codi, no es poden recuperar: per això l'app el mostra en registrar-se i al Perfil.
 - Comparteix el Full de càlcul només amb les persones responsables de l'estudi. En acabar, esborra'l dins del termini indicat al consentiment.
 
 *Aquest apartat és orientatiu i no és assessorament legal.*
