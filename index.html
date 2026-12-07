@@ -248,6 +248,7 @@ tr:last-child td{border:0}
 @media (max-width:420px){.bignum .pm{width:48px}.bignum input{font-size:30px;padding:0 40px}}
 input[type=range]{width:100%;margin-top:22px;accent-color:var(--brand);height:28px}
 .txt{width:100%;min-height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);padding:0 18px;font-size:18px;outline:none}
+.rw{width:100%;min-width:160px;min-height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 10px;font-size:16px;outline:none}.rw:focus{border-color:var(--brand)}.rw-ok{display:flex;align-items:center;gap:8px;font-weight:600;color:#1F6B3A}
 .txt:focus{border-color:var(--brand);box-shadow:0 0 0 4px rgba(20,83,45,.1)}
 .quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .quick button{display:inline-flex;align-items:center;gap:6px;min-height:40px;border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:0 13px;font-size:14px;font-weight:600;color:var(--ink-2);transition:border-color 150ms ease,background-color 150ms ease,transform 160ms var(--ease-out)}
@@ -643,7 +644,7 @@ function calc(d, opts = {}) {
    STORE — db (núvol, per usuari) + localStorage de reserva
    ========================================================= */
 const LS_KEY = 'ht2-state';
-const EMPTY_STATE = () => ({ profile: null, entries: [], history: [], food: {}, diets: [], prefs: {}, favs: [], plan: null, valoracio: null, v: 2 });
+const EMPTY_STATE = () => ({ profile: null, entries: [], history: [], food: {}, diets: [], prefs: {}, favs: [], plan: null, valoracio: null, rewards: {}, v: 2 });
 const ensureState = s => { const e = EMPTY_STATE(); for (const k in e) if (s[k] === undefined) s[k] = e[k]; return s; };
 const Store = {
   state: EMPTY_STATE(), mode: 'local', ref: null, writing: Promise.resolve(),
@@ -996,10 +997,12 @@ function trackHTML() {
       <thead><tr><th>Data</th><th>Pes</th><th>Canvi</th><th>Previst</th><th>Cintura</th><th>IMC</th><th>% greix</th><th>RCA</th><th title="Energia · Gana · Son (1-5)">Sensacions</th><th>Notes</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div></div>`;
 }
+const fitaOk = (m, loss) => m.real != null && (loss ? m.real <= m.pes + 0.3 : m.real >= m.pes - 0.3);
 function fitesHTML(p, pr, last) {
   const ms = milestones(p); if (!ms.length) return '';
   const loss = pr.p1 < pr.p0, today = ts(todayStr());
   const next = ms.find(m => ts(m.date) >= today);
+  const rw = S().rewards || {};
   const rows = ms.map((m, i) => {
     const prevPes = i ? ms[i - 1].pes : pr.p0, step = m.pes - prevPes;
     const past = ts(m.date) < today - 7 * DAY;
@@ -1010,15 +1013,17 @@ function fitesHTML(p, pr, last) {
     } else if (past) st = `<span class="badge b-red"><i></i>Sense registre</span>`;
     return `<tr${next && m.date === next.date ? ' style="background:var(--tint)"' : ''}><td>${i + 1}</td><td>${fmtDate(m.date)}${m.final ? ' <b>· objectiu</b>' : ''}</td>
       <td class="num"><b>${n(m.pes)} kg</b></td><td class="num faint">${step > 0 ? '+' : '−'}${nf(Math.abs(step), 1)}</td>
-      <td class="num">${m.real != null ? n(m.real) + ' kg' : '—'}</td><td>${st}</td></tr>`;
+      <td class="num">${m.real != null ? n(m.real) + ' kg' : '—'}</td><td>${st}</td>
+      <td>${fitaOk(m, loss) && rw[m.date] ? `<div class="rw-ok">${ic('trophy', 18)}<span>${esc(rw[m.date])}</span></div>` : `<div style="display:flex;align-items:center;gap:6px"><span class="faint">${ic('lock', 15)}</span><input class="rw" data-rw="${m.date}" maxlength="80" placeholder="Afegeix una recompensa" value="${esc(rw[m.date] || '')}" aria-label="Recompensa de la fita ${i + 1}"></div>`}</td></tr>`;
   }).join('');
-  const done = ms.filter(m => m.real != null && (loss ? m.real <= m.pes + 0.3 : m.real >= m.pes - 0.3)).length;
+  const done = ms.filter(m => fitaOk(m, loss)).length;
+  const nextRw = ms.find(m => !fitaOk(m, loss) && rw[m.date]);
   return `<div class="panel" style="margin-top:16px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
-      <div><h3 style="font-size:18px">Fites mensuals</h3><div class="small muted" style="margin-top:4px">El camí fins al ${fmtDate(p.data_objectiu)} dividit en ${ms.length} fites. Cada fita es compara amb el registre més proper (±7 dies).</div></div>
+      <div><h3 style="font-size:18px">Fites mensuals</h3><div class="small muted" style="margin-top:4px">El camí fins al ${fmtDate(p.data_objectiu)} dividit en ${ms.length} fites. Cada fita es compara amb el registre més proper (±7 dies). Posa't una recompensa per a cada fita: es desbloqueja quan l'assoleixes.</div>${nextRw ? `<div class="small" style="margin-top:6px">${ic('trophy', 15)} Propera recompensa: <b>${esc(rw[nextRw.date])}</b> si arribes a ${n(nextRw.pes)} kg el ${fmtShort(nextRw.date)}</div>` : ''}</div>
       <div class="small muted num">${done}/${ms.length} assolides${next ? ` · propera: <b>${n(next.pes)} kg</b> el ${fmtShort(next.date)}` : ''}</div>
     </div>
-    <div class="tscroll"><table><thead><tr><th>#</th><th>Data</th><th>Pes fita</th><th>Canvi</th><th>Real</th><th>Estat</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    <div class="tscroll"><table><thead><tr><th>#</th><th>Data</th><th>Pes fita</th><th>Canvi</th><th>Real</th><th>Estat</th><th>Recompensa</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 function drawTrackCharts() {
   if (!window.Chart) return;
@@ -1410,14 +1415,21 @@ function deltaPill(delta, prev, pes) {
   return `<span class="delta-pill" style="${col}">${delta > 0 ? '▲ +' : delta < 0 ? '▼ −' : '= '}${nf(Math.abs(delta), 1)} kg respecte l'últim registre</span>`
     + (prev != null ? `<div class="small muted" style="margin-top:8px">Segons el teu pla, avui hauries d'estar a <b class="num">${n(prev)} kg</b>.</div>` : '');
 }
+function unlockedRewards() {
+  const p = S().profile, pr = projection(p); if (!pr) return [];
+  const rw = S().rewards || {}, loss = pr.p1 < pr.p0;
+  return milestones(p).filter(m => rw[m.date] && fitaOk(m, loss)).map(m => m.date);
+}
 function saveCheckin() {
-  const d = CI.d; const le = lastEntry();
+  const d = CI.d; const le = lastEntry(); const before = unlockedRewards();
   const e = { id: uid(), date: d.date, pes: +(+d.pes).toFixed(1), cintura: d.cintura === '' ? null : +d.cintura, sens: Object.keys(d.sens).length ? d.sens : null, obs: d.obs.trim() };
   const same = S().entries.find(x => x.date === e.date);
   if (same) Object.assign(same, { ...e, id: same.id }); else S().entries.push(e);
   Store.save(); closeCheckin(); render();
   const delta = le && le.date !== e.date ? e.pes - le.pes : null;
   const loss = S().profile.objectiu === 'perdre';
+  const nou = unlockedRewards().find(x => !before.includes(x));
+  if (nou) { toast(`${ic('trophy', 16)} Fita assolida! Recompensa desbloquejada: <b>${esc(S().rewards[nou])}</b>`); return; }
   toast(delta == null ? 'Registre desat' : (loss && delta < 0) || (!loss && delta > 0) ? `${delta > 0 ? '+' : '−'}${nf(Math.abs(delta), 1)} kg respecte de l\'últim registre` : 'Registre desat. Mira la tendència, no un dia concret');
 }
 
@@ -1440,6 +1452,12 @@ const VAL_EXTRA = [['entendre', 'Ara entenc millor el meu cos i la meva alimenta
 // Puntuació SUS (0-100): ítems senars = valor − 1; parells = 5 − valor; suma × 2,5
 const susScore = a => a.every(Boolean) ? a.reduce((t, v, i) => t + (i % 2 === 0 ? v - 1 : 5 - v), 0) * 2.5 : null;
 const VA = { step: 0, d: null };
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset || !t.dataset.rw) return;
+  const r = S().rewards || (S().rewards = {}); const v = t.value.trim();
+  if (v) r[t.dataset.rw] = v; else delete r[t.dataset.rw];
+  Store.save(); toast(v ? 'Recompensa desada' : 'Recompensa esborrada');
+});
 function openValoracio() { const v = S().valoracio; VA.step = 0; VA.d = v ? clone(v) : { sus: Array(10).fill(0), extra: {}, obs: '' }; renderValoracio(); }
 function closeValoracio() { const el = $('#va-ov'); if (el) el.remove(); }
 function valScale(k, label, cur) {
