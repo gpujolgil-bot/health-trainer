@@ -8,6 +8,7 @@ Funciona com a pàgina estàtica a **GitHub Pages**, i les dades dels participan
 - **Qüestionari pas a pas**: registre anònim a l'estudi (codi de participant, PIN i consentiment), dades corporals, activitat, esports (dies, durada i intensitat) i objectiu. Mentre es respon, es van calculant els resultats.
 - **Tauler**: IMC, IMC adaptat, % de greix (Deurenberg + correcció per cintura), metabolisme basal (Mifflin-St Jeor), despesa total, calories objectiu, proteïnes i hidratació.
 - **Seguiment**: registre setmanal en 3 passos (pes, cintura i sensacions), gràfic de tendència davant del camí objectiu, ritme de les últimes 4 setmanes i previsió d'arribada.
+  - **Fites mensuals**: el camí fins a la data objectiu es divideix en una fita per mes (mateix dia que l'inici), amb el pes previst, el registre real més proper (±7 dies) i l'estat de cada fita. Les fites també surten com a punts sobre el camí objectiu del gràfic.
 - **Alimentació**:
   - diari amb la base **BEDCA** (955 aliments), en català o castellà;
   - racions amb la mà per a qui no té bàscula;

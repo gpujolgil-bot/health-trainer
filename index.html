@@ -693,6 +693,24 @@ function projection(p) {
   const t0 = ts(p.data_inicial), t1 = ts(p.data_objectiu); if (t1 <= t0) return null;
   return { p0: p.pes_inicial, p1: +p.pes_objectiu, t0, t1, at: t => p.pes_inicial + (p.pes_objectiu - p.pes_inicial) * clamp((t - t0) / (t1 - t0), 0, 1) };
 }
+function milestones(p) { // fites mensuals sobre el camí objectiu (mateix dia de cada mes)
+  const pr = projection(p); if (!pr) return [];
+  const start = p.data_inicial, end = p.data_objectiu, d0 = +start.slice(8, 10);
+  const out = []; let y = +start.slice(0, 4), mo = +start.slice(5, 7);
+  for (let k = 1; k < 60; k++) {
+    mo++; if (mo > 12) { mo = 1; y++; }
+    const dim = new Date(y, mo, 0).getDate();
+    const ds = `${y}-${String(mo).padStart(2, '0')}-${String(Math.min(d0, dim)).padStart(2, '0')}`;
+    if (ts(ds) >= ts(end) - 7 * DAY) break;
+    out.push({ date: ds, pes: pr.at(ts(ds)) });
+  }
+  out.push({ date: end, pes: pr.p1, final: true });
+  const es = sortedEntries();
+  return out.map(m => { // registre real més proper (±7 dies)
+    const near = es.filter(e => Math.abs(ts(e.date) - ts(m.date)) <= 7 * DAY).sort((a, b) => Math.abs(ts(a.date) - ts(m.date)) - Math.abs(ts(b.date) - ts(m.date)))[0];
+    return { ...m, real: near ? near.pes : null };
+  });
+}
 function entryMetrics(e) {
   const p = S().profile; if (!p) return {};
   const m = calc(p, { pes: e.pes, cintura: e.cintura || null });
@@ -968,6 +986,7 @@ function trackHTML() {
       <div class="chart-box"><canvas id="cw"></canvas></div>
       ${prev != null ? `<div class="small muted" style="margin-top:10px">Al darrer registre havies d'estar a <b class="num">${n(prev)} kg</b> i estaves a <b class="num">${n(last.pes)} kg</b> → ${(pr.p1 < pr.p0 ? last.pes <= prev : last.pes >= prev) ? '<span class="delta-down">vas per davant</span>' : `<span class="delta-up">${n(Math.abs(last.pes - prev))} kg per darrere</span>`}</div>` : ''}
     </div>
+    ${pr ? fitesHTML(p, pr, last) : ''}
     <div class="grid g3" style="margin-top:16px">
       <div class="panel"><h3 style="font-size:15px;margin-bottom:10px">IMC</h3><div class="chart-box sm"><canvas id="ci"></canvas></div></div>
       <div class="panel"><h3 style="font-size:15px;margin-bottom:10px">% greix</h3><div class="chart-box sm"><canvas id="cg"></canvas></div></div>
@@ -976,6 +995,30 @@ function trackHTML() {
     <div class="panel" style="margin-top:16px"><h3 style="font-size:18px;margin-bottom:8px">Historial</h3><div class="tscroll"><table>
       <thead><tr><th>Data</th><th>Pes</th><th>Canvi</th><th>Previst</th><th>Cintura</th><th>IMC</th><th>% greix</th><th>RCA</th><th title="Energia · Gana · Son (1-5)">Sensacions</th><th>Notes</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div></div>`;
+}
+function fitesHTML(p, pr, last) {
+  const ms = milestones(p); if (!ms.length) return '';
+  const loss = pr.p1 < pr.p0, today = ts(todayStr());
+  const next = ms.find(m => ts(m.date) >= today);
+  const rows = ms.map((m, i) => {
+    const prevPes = i ? ms[i - 1].pes : pr.p0, step = m.pes - prevPes;
+    const past = ts(m.date) < today - 7 * DAY;
+    let st = `<span class="badge b-info"><i></i>Pendent</span>`;
+    if (m.real != null) {
+      const ok = loss ? m.real <= m.pes + 0.3 : m.real >= m.pes - 0.3;
+      st = ok ? `<span class="badge b-green"><i></i>Assolida</span>` : `<span class="badge b-orange"><i></i>${n(Math.abs(m.real - m.pes))} kg per darrere</span>`;
+    } else if (past) st = `<span class="badge b-red"><i></i>Sense registre</span>`;
+    return `<tr${next && m.date === next.date ? ' style="background:var(--tint)"' : ''}><td>${i + 1}</td><td>${fmtDate(m.date)}${m.final ? ' <b>· objectiu</b>' : ''}</td>
+      <td class="num"><b>${n(m.pes)} kg</b></td><td class="num faint">${step > 0 ? '+' : '−'}${nf(Math.abs(step), 1)}</td>
+      <td class="num">${m.real != null ? n(m.real) + ' kg' : '—'}</td><td>${st}</td></tr>`;
+  }).join('');
+  const done = ms.filter(m => m.real != null && (loss ? m.real <= m.pes + 0.3 : m.real >= m.pes - 0.3)).length;
+  return `<div class="panel" style="margin-top:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <div><h3 style="font-size:18px">Fites mensuals</h3><div class="small muted" style="margin-top:4px">El camí fins al ${fmtDate(p.data_objectiu)} dividit en ${ms.length} fites. Cada fita es compara amb el registre més proper (±7 dies).</div></div>
+      <div class="small muted num">${done}/${ms.length} assolides${next ? ` · propera: <b>${n(next.pes)} kg</b> el ${fmtShort(next.date)}` : ''}</div>
+    </div>
+    <div class="tscroll"><table><thead><tr><th>#</th><th>Data</th><th>Pes fita</th><th>Canvi</th><th>Real</th><th>Estat</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 function drawTrackCharts() {
   if (!window.Chart) return;
@@ -992,7 +1035,11 @@ function drawTrackCharts() {
     { label: 'Pes real', data: vis.map(e => ({ x: ts(e.date), y: e.pes })), borderColor: 'rgba(20,83,45,.35)', backgroundColor: '#14532D', pointRadius: 4, pointHoverRadius: 6, showLine: false },
     { label: 'Tendència', data: trend, borderColor: '#3F8F5C', backgroundColor: 'rgba(63,143,92,.10)', fill: true, tension: .35, pointRadius: 0, borderWidth: 3 },
   ];
-  if (pr) ds.push({ label: 'Camí objectiu', data: [{ x: pr.t0, y: pr.p0 }, { x: pr.t1, y: pr.p1 }], borderColor: '#B4531A', borderDash: [6, 5], pointRadius: [0, 5], pointBackgroundColor: '#B4531A', fill: false, tension: 0, borderWidth: 2 });
+  if (pr) {
+    const fit = milestones(p).map(m => ({ x: ts(m.date), y: +m.pes.toFixed(2) }));
+    const path = [{ x: pr.t0, y: pr.p0 }, ...fit];
+    ds.push({ label: 'Camí objectiu', data: path, borderColor: '#B4531A', borderDash: [6, 5], pointRadius: path.map((_, i) => i === 0 ? 0 : i === path.length - 1 ? 5 : 3), pointBackgroundColor: '#B4531A', fill: false, tension: 0, borderWidth: 2 });
+  }
   const xs = { type: 'linear', min: xMin, max: xMax, grid: { display: false }, ticks: { maxTicksLimit: 7, callback: v => new Date(v).toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }), color: '#9A938C', font: { size: 11 } } };
   const ys = { grid: { color: '#EFECE7' }, ticks: { color: '#9A938C', font: { size: 11 } } };
   const tip = { callbacks: { title: it => new Date(it[0].parsed.x).toLocaleDateString('ca-ES'), label: c => `${c.dataset.label}: ${n(c.parsed.y)}` } };
