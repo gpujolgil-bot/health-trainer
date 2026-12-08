@@ -1,0 +1,19 @@
+{
+  "name": "health-trainer-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Embolcall Android (Capacitor) de Health Trainer amb lectura de Health Connect. Ús personal: no envia res al full de l'estudi.",
+  "scripts": {
+    "build:web": "node native/build-web.mjs",
+    "sync": "npm run build:web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/core": "^9.1.1",
+    "@capgo/capacitor-health": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

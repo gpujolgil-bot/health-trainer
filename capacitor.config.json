@@ -1,0 +1,6 @@
+{
+  "appId": "app.healthtrainer.android",
+  "appName": "Health Trainer",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
